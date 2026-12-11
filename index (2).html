@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Documentação Técnica — Task Manager API</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: {
+              950: '#0b0f17',
+              900: '#111827',
+              850: '#161f30',
+              800: '#1e293b'
+            },
+            accent: {
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#0284c7'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+
+    // Filtro por fase e busca textual no histórico de commits
+    const commitPhaseBtns = document.querySelectorAll('.commit-phase-btn');
+    const commitRows = document.querySelectorAll('.commit-row');
+    const commitSearch = document.getElementById('commit-search');
+    let activeCommitPhase = 'all';
+
+    function filterCommits() {
+      const q = (commitSearch?.value || '').trim().toLowerCase();
+      commitRows.forEach((row) => {
+        const phase = row.getAttribute('data-phase');
+        const matchesPhase = activeCommitPhase === 'all' || phase === activeCommitPhase;
+        const matchesText = q === '' || row.textContent.toLowerCase().includes(q);
+        row.classList.toggle('hidden', !(matchesPhase && matchesText));
+      });
+    }
+
+    commitPhaseBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCommitPhase = btn.getAttribute('data-commit-phase') || 'all';
+        commitPhaseBtns.forEach((b) => {
+          b.className = 'commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white';
+        });
+        btn.className = 'commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-accent-500/20 text-accent-700 dark:text-accent-300 border border-accent-500/40';
+        filterCommits();
+      });
+    });
+
+    commitSearch?.addEventListener('input', filterCommits);
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    html.dark ::-webkit-scrollbar-track { background: #0b0f17; }
+    html:not(.dark) ::-webkit-scrollbar-track { background: #f1f5f9; }
+    html.dark ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    html:not(.dark) ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .mermaid { background: transparent; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100 font-sans antialiased selection:bg-accent-500/30 selection:text-accent-600 dark:selection:text-accent-400 transition-colors duration-200">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Menu Lateral (Desktop) & Barra Superior (Mobile) -->
+    <header class="lg:hidden sticky top-0 z-40 bg-white/95 dark:bg-surface-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 dark:bg-emerald-400"></span>
+        <span class="font-semibold text-sm tracking-tight text-slate-900 dark:text-white">Task Manager API — Docs</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="https://github.com/Binotto/task-manager-api" target="_blank" rel="noopener noreferrer" aria-label="Repositório no GitHub" class="p-2 rounded-lg bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700">
+          <i data-lucide="github" class="w-4 h-4"></i>
+        </a>
+        <button id="theme-toggle-mobile" type="button" aria-label="Alternar tema" class="p-2 rounded-lg bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700">
+          <i data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+        <button id="menu-toggle" type="button" aria-label="Abrir menu" class="p-2 rounded-lg bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700">
+          <i data-lucide="menu" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 w-72 transform -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen transition-transform duration-200 bg-white dark:bg-surface-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-5 overflow-y-auto">
+      <div>
+        <div class="flex items-center justify-between gap-2 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-lg bg-accent-500/15 border border-accent-500/30 flex items-center justify-center text-accent-600 dark:text-accent-400">
+              <i data-lucide="terminal-square" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Arquitetura &amp; Reversa</p>
+              <h2 class="font-bold text-base text-slate-900 dark:text-white">Task Manager API</h2>
+            </div>
+          </div>
+          <button id="theme-toggle-desktop" type="button" aria-label="Alternar tema" class="hidden lg:inline-flex p-2 rounded-lg bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700">
+            <i data-lucide="sun" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <nav class="mt-6 space-y-1 text-sm" aria-label="Seções da documentação">
+          <a href="#visao-geral" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="compass" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Cabeçalho e Visão Geral</span>
+          </a>
+          <a href="#arquitetura" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="layers" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Arquitetura e Estrutura</span>
+          </a>
+          <a href="#entradas-zip" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="folder-tree" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Detalhamento das 29 Entradas</span>
+          </a>
+          <a href="#funcionalidades" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="cpu" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Catálogo de Funcionalidades</span>
+          </a>
+          <a href="#historico-commits" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="git-commit-horizontal" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Histórico de Commits (53)</span>
+          </a>
+          <a href="#endpoints" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="route" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Referência de Endpoints</span>
+          </a>
+          <a href="#instalacao" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="play-circle" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Guia de Instalação e Execução</span>
+          </a>
+          <a href="#raio-x" class="nav-link flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-surface-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-accent-600 dark:text-accent-400"></i>
+            <span>Raio-X Técnico (Saúde)</span>
+          </a>
+        </nav>
+
+        <div class="mt-8 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+          <div class="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300 mb-1">
+            <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+            <span>Escopo da Análise</span>
+          </div>
+          Fatos confirmados vêm do índice de 29 entradas do <code class="font-mono">task-manager-api-master.zip</code>. Detalhes internos de código (rotas exatas, schemas e scripts) estão sinalizados como <span class="font-semibold">Inferido / A confirmar no código</span>.
+        </div>
+      </div>
+
+      <footer class="pt-5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+        <p class="font-mono text-slate-700 dark:text-slate-300">task-manager-api-master.zip</p>
+        <p>29 entradas • 494.024 bytes descompactados</p>
+        <a href="https://github.com/Binotto/task-manager-api" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-mono text-accent-600 dark:text-accent-400 hover:underline break-all">
+          <i data-lucide="external-link" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>github.com/Binotto/task-manager-api</span>
+        </a>
+      </footer>
+    </aside>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-6xl mx-auto px-4 sm:px-8 py-8 lg:py-12 space-y-14">
+
+      <!-- Cabeçalho Executivo -->
+      <section id="visao-geral" class="space-y-6">
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm dark:shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-3 py-1 rounded-full text-xs font-mono font-medium bg-accent-500/15 text-accent-700 dark:text-accent-400 border border-accent-500/30">Backend REST API</span>
+              <span class="px-3 py-1 rounded-full text-xs font-mono font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">Criado em 2019 (First commit: 27/04/2019)</span>
+              <span class="px-3 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">Node.js + Express (Inferido)</span>
+              <span class="px-3 py-1 rounded-full text-xs font-mono font-medium bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">MongoDB + Mongoose</span>
+              <span class="px-3 py-1 rounded-full text-xs font-mono font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">Jest / Mocks SendGrid</span>
+            </div>
+            <a href="https://github.com/Binotto/task-manager-api" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-mono font-medium bg-slate-100 dark:bg-surface-800 hover:bg-slate-200 dark:hover:bg-surface-850 text-accent-700 dark:text-accent-400 border border-slate-200 dark:border-slate-700 hover:border-accent-500/40 transition">
+              <i data-lucide="github" class="w-4 h-4"></i>
+              <span>Binotto/task-manager-api</span>
+            </a>
+          </div>
+
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Task Manager API
+          </h1>
+          <p class="mt-3 text-slate-600 dark:text-slate-300 text-base sm:text-lg leading-relaxed max-w-3xl">
+            Aplicativo e API backend de gerenciamento de tarefas multiusuário <strong>criado em 2019</strong> (com primeiro commit em 27 de abril de 2019), estruturado com roteadores de usuários e tarefas, autenticação via middleware, persistência com Mongoose/MongoDB, envio de e-mails de conta, upload/tratamento de avatar e suíte automatizada de testes. Destina-se a aplicações cliente que consomem endpoints REST autenticados.
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-surface-850 border border-slate-200 dark:border-slate-800">
+              <p class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">Estilo Arquitetural</p>
+              <p class="mt-1 font-semibold text-slate-900 dark:text-white">API em Camadas</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">db, emails, middleware, models, routers</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-surface-850 border border-slate-200 dark:border-slate-800">
+              <p class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">Camada de Dados</p>
+              <p class="mt-1 font-semibold text-slate-900 dark:text-white">MongoDB / Mongoose</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Models user.js e task.js</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-surface-850 border border-slate-200 dark:border-slate-800">
+              <p class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">Integrações Externas</p>
+              <p class="mt-1 font-semibold text-slate-900 dark:text-white">SendGrid (E-mail)</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Mock em tests/__mocks__/@sendgrid/</p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-surface-850 border border-slate-200 dark:border-slate-800">
+              <p class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">Qualidade e Testes</p>
+              <p class="mt-1 font-semibold text-slate-900 dark:text-white">Testes Automatizados</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">user.test.js, task.test.js e fixtures/db.js</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seção de Arquitetura -->
+      <section id="arquitetura" class="space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Topologia &amp; Estrutura</p>
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Arquitetura e Organização de Pastas</h2>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Diagrama Mermaid -->
+          <div class="lg:col-span-7 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between">
+            <div>
+              <h3 class="font-semibold text-lg text-slate-900 dark:text-white mb-2">Fluxo de Comunicação e Camadas</h3>
+              <p class="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                Fluxo estrutural inferido a partir dos módulos em <code class="font-mono text-xs">src/</code> e <code class="font-mono text-xs">tests/</code>: inicialização do servidor, passagem pelo middleware de autenticação, execução das rotas, persistência via Mongoose e envio de e-mails de conta.
+              </p>
+            </div>
+            <div class="overflow-x-auto bg-slate-50 dark:bg-surface-950/70 rounded-xl p-4 border border-slate-200 dark:border-slate-800/80">
+              <pre class="mermaid text-xs">
+flowchart TD
+    Client["Cliente HTTP (Web / Mobile / Teste)"] --> Express["src/index.js &amp; src/app.js (Servidor)"]
+    Express --> Auth["src/middleware/auth.js (Autenticação)"]
+    Auth --> Routers["src/routers/ (user.js &amp; task.js)"]
+    Routers --> Models["src/models/ (user.js &amp; task.js - Mongoose)"]
+    Models --> DB["src/db/mongoose.js (MongoDB)"]
+    Routers --> Email["src/emails/account.js (SendGrid)"]
+    Tests["tests/ (user.test.js, task.test.js, fixtures, mocks)"] -.-> Express
+              </pre>
+            </div>
+          </div>
+
+          <!-- Padrões e Fluxo -->
+          <div class="lg:col-span-5 rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <h3 class="font-semibold text-lg text-slate-900 dark:text-white">Padrões Observados na Estrutura</h3>
+            <ul class="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+              <li class="flex gap-3">
+                <span class="w-6 h-6 rounded-md bg-accent-500/15 text-accent-700 dark:text-accent-400 flex items-center justify-center shrink-0 font-mono text-xs">1</span>
+                <div>
+                  <strong class="text-slate-900 dark:text-white">Separação entre Bootstrap e App:</strong> A presença de <code class="font-mono text-xs text-accent-600 dark:text-accent-400">src/index.js</code> e <code class="font-mono text-xs text-accent-600 dark:text-accent-400">src/app.js</code> indica isolamento da definição da aplicação em relação à abertura de porta HTTP.
+                </div>
+              </li>
+              <li class="flex gap-3">
+                <span class="w-6 h-6 rounded-md bg-accent-500/15 text-accent-700 dark:text-accent-400 flex items-center justify-center shrink-0 font-mono text-xs">2</span>
+                <div>
+                  <strong class="text-slate-900 dark:text-white">Rotas Segregadas por Domínio:</strong> Endpoints de usuários e tarefas ficam separados em <code class="font-mono text-xs text-accent-600 dark:text-accent-400">src/routers/user.js</code> e <code class="font-mono text-xs text-accent-600 dark:text-accent-400">src/routers/task.js</code>.
+                </div>
+              </li>
+              <li class="flex gap-3">
+                <span class="w-6 h-6 rounded-md bg-accent-500/15 text-accent-700 dark:text-accent-400 flex items-center justify-center shrink-0 font-mono text-xs">3</span>
+                <div>
+                  <strong class="text-slate-900 dark:text-white">Isolamento de Testes:</strong> O diretório <code class="font-mono text-xs text-accent-600 dark:text-accent-400">tests/</code> reúne preparação de banco (<code class="font-mono text-xs text-accent-600 dark:text-accent-400">fixtures/db.js</code>), imagem de teste (<code class="font-mono text-xs text-accent-600 dark:text-accent-400">profile-pic.jpg</code>) e mock do <code class="font-mono text-xs text-accent-600 dark:text-accent-400">@sendgrid/mail</code>.
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Árvore de Pastas Comentada -->
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <h3 class="font-semibold text-lg text-slate-900 dark:text-white">Árvore de Diretórios e Arquivos (29 entradas)</h3>
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">Tamanhos confirmados no índice do ZIP</span>
+          </div>
+          <div class="bg-slate-900 dark:bg-surface-950 rounded-xl p-4 sm:p-5 border border-slate-800 font-mono text-xs sm:text-sm overflow-x-auto leading-relaxed">
+<pre class="text-slate-100">task-manager-api-master/
+├── .gitignore                        <span class="text-slate-400"># 38 B — Regras de ignorar arquivos no Git</span>
+├── README.md                         <span class="text-slate-400"># 163 B — Documentação inicial do repositório</span>
+├── package.json                      <span class="text-slate-400"># 768 B — Dependências diretas e scripts npm</span>
+├── package-lock.json                 <span class="text-slate-400"># 251.730 B — Árvore travada de dependências npm</span>
+└── src/
+    ├── index.js                      <span class="text-slate-400"># 145 B — Entrada de execução e escuta de porta</span>
+    ├── app.js                        <span class="text-slate-400"># 270 B — Configuração da aplicação HTTP e rotas</span>
+    ├── db/
+    │   └── mongoose.js               <span class="text-slate-400"># 168 B — Conexão com MongoDB via Mongoose</span>
+    ├── emails/
+    │   └── account.js                <span class="text-slate-400"># 690 B — Envio de e-mails de conta</span>
+    ├── middleware/
+    │   └── auth.js                   <span class="text-slate-400"># 612 B — Middleware de autenticação</span>
+    ├── models/
+    │   ├── user.js                   <span class="text-slate-400"># 2.660 B — Schema e lógica de usuário</span>
+    │   └── task.js                   <span class="text-slate-400"># 495 B — Schema e lógica de tarefa</span>
+    └── routers/
+        ├── user.js                   <span class="text-slate-400"># 3.631 B — Rotas de usuário, conta e avatar</span>
+        └── task.js                   <span class="text-slate-400"># 2.758 B — Rotas de tarefas</span>
+└── tests/
+    ├── __mocks__/
+    │   └── @sendgrid/
+    │       └── mail.js               <span class="text-slate-400"># 65 B — Mock de @sendgrid/mail</span>
+    ├── fixtures/
+    │   ├── db.js                     <span class="text-slate-400"># 1.522 B — Preparação/reset de banco para testes</span>
+    │   └── profile-pic.jpg           <span class="text-slate-400"># 224.009 B — Imagem JPEG de fixture para avatar</span>
+    ├── task.test.js                  <span class="text-slate-400"># 1.208 B — Testes de tarefas</span>
+    └── user.test.js                  <span class="text-slate-400"># 3.092 B — Testes de usuários</span></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Detalhamento das 29 Entradas do ZIP -->
+      <section id="entradas-zip" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Inventário Completo do Pacote</p>
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Detalhamento das 29 Entradas do ZIP</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-entry-filter="all" class="entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-accent-500/20 text-accent-700 dark:text-accent-300 border border-accent-500/40">Todas (29)</button>
+            <button type="button" data-entry-filter="dir" class="entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Diretórios (11)</button>
+            <button type="button" data-entry-filter="root" class="entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Raiz (4)</button>
+            <button type="button" data-entry-filter="src" class="entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">src/ (9)</button>
+            <button type="button" data-entry-filter="tests" class="entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">tests/ (5)</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Soma dos arquivos listados no índice: 494.024 bytes descompactados (297.394 bytes compactados no ZIP).
+          </p>
+          <div class="relative w-full sm:w-72">
+            <input id="entry-search" type="text" placeholder="Buscar entrada, caminho ou byte..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-accent-500" />
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-surface-850 text-slate-700 dark:text-slate-300 font-mono text-xs uppercase">
+                  <th class="py-3 px-4">#</th>
+                  <th class="py-3 px-4">Entrada no ZIP</th>
+                  <th class="py-3 px-4">Tipo</th>
+                  <th class="py-3 px-4">Tamanho</th>
+                  <th class="py-3 px-4">Explicação Técnica</th>
+                </tr>
+              </thead>
+              <tbody id="entries-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">01</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Diretório raiz do pacote extraído, contendo os arquivos de configuração da raiz, <code class="font-mono text-xs">src/</code> e <code class="font-mono text-xs">tests/</code>.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="root">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">02</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/.gitignore</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">38 B</td>
+                  <td class="py-3 px-4">Lista padrões de arquivos/pastas ignorados pelo Git; o tamanho de 38 bytes sugere poucas linhas de regra.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="root">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">03</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/README.md</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">163 B</td>
+                  <td class="py-3 px-4">Arquivo Markdown curto na raiz do projeto; conteúdo interno não exibido no índice.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="root">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">04</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/package-lock.json</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">251.730 B</td>
+                  <td class="py-3 px-4">Lockfile do npm com versões exatas e dependências transitivas; representa cerca de 50,9% do volume descompactado.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="root">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">05</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/package.json</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">768 B</td>
+                  <td class="py-3 px-4">Manifesto do pacote Node.js com metadados, scripts npm e dependências declaradas.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">06</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Diretório principal do código-fonte da aplicação.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">07</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/app.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">270 B</td>
+                  <td class="py-3 px-4">Configura a instância do servidor/aplicação HTTP e acopla as rotas sem iniciar diretamente a escuta de rede.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">08</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/db/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório dedicado à conexão com o banco de dados.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">09</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/db/mongoose.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">168 B</td>
+                  <td class="py-3 px-4">Inicializa a conexão com o MongoDB utilizando Mongoose.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">10</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/emails/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório responsável pelo envio de e-mails.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">11</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/emails/account.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">690 B</td>
+                  <td class="py-3 px-4">Implementa funções de envio de e-mail associadas a eventos de conta de usuário.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">12</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/index.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">145 B</td>
+                  <td class="py-3 px-4">Ponto de entrada principal que importa <code class="font-mono text-xs">app.js</code> e inicia o servidor HTTP.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">13</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/middleware/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório de middlewares da aplicação.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">14</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/middleware/auth.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">612 B</td>
+                  <td class="py-3 px-4">Valida credenciais/token de autenticação antes de liberar o acesso às rotas protegidas.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">15</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/models/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório dos schemas e modelos de dados.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">16</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/models/task.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">495 B</td>
+                  <td class="py-3 px-4">Define o modelo de tarefa e seu relacionamento com o usuário.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">17</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/models/user.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">2.660 B</td>
+                  <td class="py-3 px-4">Define o modelo de usuário, validações, tokens/autenticação e métodos associados.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">18</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/src/routers/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório que agrupa os conjuntos de rotas HTTP.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">19</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/routers/task.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">2.758 B</td>
+                  <td class="py-3 px-4">Declara os endpoints de manipulação e consulta de tarefas.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="src">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">20</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/src/routers/user.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">3.631 B</td>
+                  <td class="py-3 px-4">Declara os endpoints de usuários, autenticação, perfil e avatar (maior arquivo de <code class="font-mono text-xs">src/</code>).</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">21</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/tests/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Diretório raiz da suíte de testes.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">22</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/tests/__mocks__/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Diretório de mocks utilizados durante a execução dos testes.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">23</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/tests/__mocks__/@sendgrid/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Subdiretório que reproduz a estrutura do pacote <code class="font-mono text-xs">@sendgrid</code> para mocks.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="tests">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">24</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/tests/__mocks__/@sendgrid/mail.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">65 B</td>
+                  <td class="py-3 px-4">Mock leve de <code class="font-mono text-xs">@sendgrid/mail</code> para impedir chamadas externas reais em testes.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="dir">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">25</td>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400">task-manager-api-master/tests/fixtures/</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Diretório</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">—</td>
+                  <td class="py-3 px-4">Diretório com fixtures de dados e arquivos estáticos de apoio a testes.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="tests">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">26</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/tests/fixtures/db.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">1.522 B</td>
+                  <td class="py-3 px-4">Prepara e limpa dados do banco de dados para isolar execuções de teste.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="tests">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">27</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/tests/fixtures/profile-pic.jpg</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">224.009 B</td>
+                  <td class="py-3 px-4">Imagem JPEG utilizada nos testes de upload de avatar; é o segundo maior item do pacote (~45,3% do total descompactado).</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="tests">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">28</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/tests/task.test.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">1.208 B</td>
+                  <td class="py-3 px-4">Casos de teste automatizados para o domínio de tarefas.</td>
+                </tr>
+                <tr class="entry-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-group="tests">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">29</td>
+                  <td class="py-3 px-4 font-mono text-slate-900 dark:text-white">task-manager-api-master/tests/user.test.js</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-mono text-xs">Arquivo</span></td>
+                  <td class="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">3.092 B</td>
+                  <td class="py-3 px-4">Casos de teste automatizados para o domínio de usuários e autenticação/avatar.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Catálogo de Funcionalidades -->
+      <section id="funcionalidades" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Módulos &amp; Regras de Negócio</p>
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Catálogo de Funcionalidades</h2>
+          </div>
+          <div class="relative w-full sm:w-72">
+            <input id="feature-search" type="text" placeholder="Filtrar módulos ou arquivos..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-accent-500" />
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          </div>
+        </div>
+
+        <div id="features-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <article class="feature-card rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition" data-keywords="usuario user cadastro login autenticacao token auth">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-accent-500/15 text-accent-700 dark:text-accent-400">Identidade &amp; Acesso</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400">src/routers/user.js • src/middleware/auth.js</span>
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Gestão de Usuários e Autenticação</h3>
+              <p class="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Abstrai operações de conta, autenticação e proteção de rotas via <code class="font-mono text-xs text-accent-700 dark:text-accent-400">auth.js</code>. Detalhes de payload, expiração e invalidação de tokens são inferidos e devem ser confirmados diretamente em <code class="font-mono text-xs">src/models/user.js</code> e <code class="font-mono text-xs">src/routers/user.js</code>.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <strong>Arquivos relacionados:</strong> <code class="font-mono">src/models/user.js</code> (2.660 B), <code class="font-mono">src/routers/user.js</code> (3.631 B), <code class="font-mono">src/middleware/auth.js</code> (612 B).
+            </div>
+          </article>
+
+          <article class="feature-card rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition" data-keywords="tarefas task crud dono owner filtro paginacao ordenacao">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Domínio Principal</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400">src/routers/task.js • src/models/task.js</span>
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">CRUD e Consulta de Tarefas</h3>
+              <p class="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Gerencia criação, leitura, atualização e remoção de tarefas vinculadas ao usuário. Parâmetros específicos de filtro, paginação ou ordenação são inferidos pela convenção do domínio e exigem verificação em <code class="font-mono text-xs">src/routers/task.js</code>.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <strong>Arquivos relacionados:</strong> <code class="font-mono">src/models/task.js</code> (495 B), <code class="font-mono">src/routers/task.js</code> (2.758 B), <code class="font-mono">tests/task.test.js</code> (1.208 B).
+            </div>
+          </article>
+
+          <article class="feature-card rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition" data-keywords="avatar upload imagem profile pic sendgrid email">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-purple-500/15 text-purple-700 dark:text-purple-300">Mídia &amp; Notificações</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400">src/emails/account.js • src/routers/user.js</span>
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Avatar de Perfil e E-mails de Conta</h3>
+              <p class="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Evidenciado por <code class="font-mono text-xs text-accent-700 dark:text-accent-400">src/emails/account.js</code>, <code class="font-mono text-xs">tests/__mocks__/@sendgrid/mail.js</code> e <code class="font-mono text-xs">tests/fixtures/profile-pic.jpg</code>. Regras de redimensionamento, MIME type e gatilhos de e-mail devem ser conferidas no código-fonte.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <strong>Arquivos relacionados:</strong> <code class="font-mono">src/emails/account.js</code> (690 B), <code class="font-mono">tests/__mocks__/@sendgrid/mail.js</code> (65 B), <code class="font-mono">tests/fixtures/profile-pic.jpg</code> (224.009 B).
+            </div>
+          </article>
+
+          <article class="feature-card rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition" data-keywords="testes jest fixtures banco dados persistencia mongoose">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-amber-500/15 text-amber-700 dark:text-amber-300">Persistência &amp; Testes</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400">src/db/mongoose.js • tests/fixtures/db.js</span>
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Conexão MongoDB e Suíte de Testes</h3>
+              <p class="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Conecta ao banco via Mongoose em <code class="font-mono text-xs text-accent-700 dark:text-accent-400">src/db/mongoose.js</code> e organiza dados/limpeza de testes em <code class="font-mono text-xs text-accent-700 dark:text-accent-400">tests/fixtures/db.js</code>.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <strong>Arquivos relacionados:</strong> <code class="font-mono">src/db/mongoose.js</code> (168 B), <code class="font-mono">tests/fixtures/db.js</code> (1.522 B), <code class="font-mono">tests/user.test.js</code> (3.092 B).
+            </div>
+          </article>
+        </div>
+      </section>
+
+
+      <!-- Linha do Tempo e Histórico de Commits -->
+      <section id="historico-commits" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Evolução Cronológica do Repositório</p>
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Histórico e Linha do Tempo de Commits (53 commits)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-commit-phase="all" class="commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-accent-500/20 text-accent-700 dark:text-accent-300 border border-accent-500/40">Todas (53)</button>
+            <button type="button" data-commit-phase="db-crud" class="commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Banco &amp; CRUD (18)</button>
+            <button type="button" data-commit-phase="auth-rel" class="commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Auth &amp; Relações (12)</button>
+            <button type="button" data-commit-phase="media-env" class="commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Upload, E-mail &amp; Deploy (11)</button>
+            <button type="button" data-commit-phase="tests-docs" class="commit-phase-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white">Testes &amp; Docs (12)</button>
+          </div>
+        </div>
+
+        <!-- Resumo Executivo das Fases -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="p-4 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-mono text-accent-600 dark:text-accent-400 uppercase">Fase 1 • 27/04 a 03/05/2019</p>
+            <h3 class="mt-1 font-semibold text-slate-900 dark:text-white">Fundação, MongoDB e CRUD</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Início do repo, operações de documentos, Mongoose, validação, promises/async-await, rotas e endpoints CRUD.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-mono text-emerald-600 dark:text-emerald-400 uppercase">Fase 2 • 03/05 a 07/05/2019</p>
+            <h3 class="mt-1 font-semibold text-slate-900 dark:text-white">Senhas, JWT, Middleware e Vínculos</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Hash de senhas, login/logout, JWT, middleware Express, ocultação de dados privados, relação User/Task e cascade delete.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-mono text-purple-600 dark:text-purple-400 uppercase">Fase 3 • 07/05 a 10/05/2019</p>
+            <h3 class="mt-1 font-semibold text-slate-900 dark:text-white">Consultas, Avatar, SendGrid e Deploy</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Filtro, paginação, ordenação, upload e recorte de avatar, envio de e-mails com SendGrid, variáveis de ambiente e Heroku.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-mono text-amber-600 dark:text-amber-400 uppercase">Fase 4 • 10/05/2019 a 13/04/2021</p>
+            <h3 class="mt-1 font-semibold text-slate-900 dark:text-white">Testes Automatizados e README</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Suíte com Jest, testes assíncronos/autenticados, mocks de bibliotecas, testes de usuários e tarefas, e atualizações do README.</p>
+          </div>
+        </div>
+
+        <!-- Leitura de Engenharia reversa sobre o histórico e contexto atual -->
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-3">
+          <h3 class="font-semibold text-lg text-slate-900 dark:text-white">O que o Histórico Revela — e Como Avaliar o Projeto Hoje</h3>
+          <ul class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+            <li>
+              <strong class="text-slate-900 dark:text-white">Aplicativo criado em 2019 com ciclo intensivo inicial:</strong> O projeto nasceu em <code class="font-mono text-xs">27/04/2019</code> e teve sua construção principal concentrada até <code class="font-mono text-xs">12/05/2019</code>, avançando bloco a bloco (banco → CRUD → autenticação → recursos avançados → testes), com commits de <code class="font-mono text-xs">README.md</code> em <code class="font-mono text-xs">31/05/2019</code> e <code class="font-mono text-xs">13/04/2021</code> (exibidos nos grupos de <code class="font-mono text-xs">Jun 1, 2019</code> e <code class="font-mono text-xs">Apr 14, 2021</code>).
+            </li>
+            <li>
+              <strong class="text-slate-900 dark:text-white">Evolução natural do fluxo assíncrono:</strong> O log registra a passagem de encadeamento de Promises (<code class="font-mono text-xs">Promise Chaining</code>) para <code class="font-mono text-xs">async/await</code> e integração nas rotas antes da criação da suíte de testes.
+            </li>
+            <li>
+              <strong class="text-slate-900 dark:text-white">Autenticação e vínculos construídos em camadas:</strong> Primeiro vieram hashing de senhas e login, depois tokens/JWT e middleware, seguidos de ocultação de campos privados, relacionamento <code class="font-mono text-xs">User/Task</code>, exclusão em cascata e proteção de rotas.
+            </li>
+            <li>
+              <strong class="text-slate-900 dark:text-white">Ainda faz sentido, mas o ecossistema evoluiu:</strong> A base de separar <code class="font-mono text-xs">app.js</code> e <code class="font-mono text-xs">index.js</code>, organizar pastas por responsabilidade (<code class="font-mono text-xs">db</code>, <code class="font-mono text-xs">emails</code>, <code class="font-mono text-xs">middleware</code>, <code class="font-mono text-xs">models</code>, <code class="font-mono text-xs">routers</code>) e usar fixtures/mocks em testes continua boa para estudar e colocar um CRUD funcional de pé. Porém, para produção atual, o desenvolvimento de APIs avançou com camadas de serviço mais claras, validação explícita de schemas, TypeScript/contratos, segurança reforçada e observabilidade/contêineres.
+            </li>
+            <li>
+              <strong class="text-slate-900 dark:text-white">Observação de autoria e datas no log:</strong> Os commits entre abril e maio de 2019 aparecem como <code class="font-mono text-xs">Matheus</code>, enquanto os commits de <code class="font-mono text-xs">README.md</code> em 2019 e 2021 aparecem como <code class="font-mono text-xs">Binotto</code>, havendo diferença de um dia entre a data de autoria e o cabeçalho de agrupamento em alguns registros.
+            </li>
+          </ul>
+        </div>
+
+        <!-- Busca na linha do tempo -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            53 commits registrados na linha do tempo (ordenados do mais recente ao mais antigo conforme o log fornecido).
+          </p>
+          <div class="relative w-full sm:w-72">
+            <input id="commit-search" type="text" placeholder="Buscar commit, data ou autor..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-accent-500" />
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          </div>
+        </div>
+
+        <!-- Tabela completa dos 53 commits -->
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-surface-850 text-slate-700 dark:text-slate-300 font-mono text-xs uppercase">
+                  <th class="py-3 px-4">#</th>
+                  <th class="py-3 px-4">Data (Autoria / Grupo)</th>
+                  <th class="py-3 px-4">Commit</th>
+                  <th class="py-3 px-4">Autor / Committer</th>
+                  <th class="py-3 px-4">Etapa e Impacto Técnico</th>
+                </tr>
+              </thead>
+              <tbody id="commits-tbody" class="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">01</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 13, 2021 <span class="text-slate-400">(Apr 14, 2021)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Update README.md <span class="ml-1.5 px-1.5 py-0.5 rounded text-[11px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Verified</span></td>
+                  <td class="py-3 px-4 font-mono text-xs">Binotto</td>
+                  <td class="py-3 px-4">Atualização posterior da documentação do repositório quase dois anos após o ciclo principal de 2019.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">02</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 31, 2019 <span class="text-slate-400">(Jun 1, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Create README.md <span class="ml-1.5 px-1.5 py-0.5 rounded text-[11px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Verified</span></td>
+                  <td class="py-3 px-4 font-mono text-xs">Binotto</td>
+                  <td class="py-3 px-4">Criação inicial do <code class="font-mono text-xs">README.md</code> após o fechamento do bloco de testes.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">03</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 12, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Testing with Task Data</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona massa/dados de teste para cenários de tarefas (<code class="font-mono text-xs">tests/task.test.js</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">04</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 12, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Setup Task Test Suite</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Estrutura a suíte de testes automatizados dedicada às rotas de tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">05</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 12, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Wrapping up User Tests</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Conclui os testes de integração e fluxos de usuário em <code class="font-mono text-xs">tests/user.test.js</code>.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">06</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 12, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Mocking Libraries</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Introduz mocks de bibliotecas externas para testes (como <code class="font-mono text-xs">tests/__mocks__/@sendgrid/mail.js</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">07</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019 <span class="text-slate-400">(May 12, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Advanced Assertions</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Refina asserções nos testes de resposta HTTP, status e payloads.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">08</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Testing with Authentication</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Testa endpoints protegidos exigindo token de autenticação válido.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">09</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Jest Setup and Teardown</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Configura preparação e limpeza de estado/banco entre testes (<code class="font-mono text-xs">tests/fixtures/db.js</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">10</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Testing an Express Application: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Expande testes de requisições HTTP contra a aplicação Express.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">11</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Testing an Express Application: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Inicia testes de rotas HTTP isolando a instância do servidor em <code class="font-mono text-xs">src/app.js</code>.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">12</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 11, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Testing Asynchronous Code</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Trata operações assíncronas e callbacks/promises dentro dos testes.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="tests-docs">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">13</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 10, 2019 <span class="text-slate-400">(May 11, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Writing Tests and Assertions</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Escreve os primeiros casos de teste e validações de resultado.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">14</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 10, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Jest Testing Framework</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona e configura o framework Jest no projeto.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">15</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 10, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Heroku Deployment</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Prepara configuração de porta dinâmica e execução para deploy no Heroku.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">16</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 9, 2019 <span class="text-slate-400">(May 10, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Environment Variables</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Externaliza segredos, URL de banco e chaves de API para variáveis de ambiente.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">17</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 9, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Sending Welcome and Cancelation Emails</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Implementa envio de e-mails de boas-vindas e cancelamento em <code class="font-mono text-xs">src/emails/account.js</code>.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">18</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019 <span class="text-slate-400">(May 9, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Exploring SendGrid</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Integra o SDK do SendGrid para disparos transacionais.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">19</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Auto-Cropping and Image Formatting</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Padroniza e redimensiona/formata imagens de avatar enviadas pelos usuários.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">20</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Usable when the site is under maintenance</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona middleware para modo de manutenção da API.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">21</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Serving up File</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Disponibiliza visualização/entrega de arquivo binário (avatar) via endpoint HTTP.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">22</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Adding Images to User Profile</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Associa dados binários de imagem de perfil ao modelo de usuário.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">23</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Handling Express Errors</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Padroniza tratamento de erros lançados em rotas/middlewares do Express.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">24</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Validation Avatar Image Upload</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Aplica restrições específicas de upload para foto de perfil.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">25</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Validating File Uploads</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Valida tamanho e extensão/tipo de arquivos recebidos no upload.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">26</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Adding Support for File Uploads</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona suporte a upload de arquivos (tipicamente via Multer).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">27</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Sorting Data</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona ordenação de resultados na consulta de tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">28</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 8, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Paginating Data</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona paginação de registros na listagem de tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="media-env">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">29</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 7, 2019 <span class="text-slate-400">(May 8, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Filtering data</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Permite filtrar tarefas por critérios de consulta.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">30</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 7, 2019 <span class="text-slate-400">(May 8, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Saving the example - The User/Task Relationship</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Registra exemplo prático da relação entre usuário e tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">31</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 7, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Working with Timestamps</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Habilita carimbos de data/hora (<code class="font-mono text-xs">createdAt</code> / <code class="font-mono text-xs">updatedAt</code>) nos schemas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">32</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 7, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Cascade Delete Tasks</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Remove tarefas vinculadas quando um usuário exclui a própria conta.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">33</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 7, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Authenticating Task Endpoints</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Protege rotas de tarefas com autenticação e escopo por dono (<code class="font-mono text-xs">owner</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">34</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 6, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">The User/Task Relationship</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Estabelece o vínculo relacional entre <code class="font-mono text-xs">User</code> e <code class="font-mono text-xs">Task</code> no Mongoose.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">35</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 6, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Authenticating User Endpoints</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Aplica autenticação nas rotas de consulta, atualização e remoção de usuário.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">36</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 6, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Hiding Private Data</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Omite campos sensíveis (como senha e tokens) nas respostas JSON de usuário.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">37</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 5, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Logging Out</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Implementa encerramento de sessão removendo o token ativo do usuário.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">38</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 5, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Advanced Postman</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Configura automações/variáveis de teste no Postman para fluxos autenticados.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">39</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 5, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Accepting Authentication Tokens</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Lê e valida tokens enviados no cabeçalho das requisições HTTP.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">40</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 5, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Express Middleware</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Cria estrutura de middleware em <code class="font-mono text-xs">src/middleware/auth.js</code>.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="auth-rel">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">41</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 4, 2019 <span class="text-slate-400">(May 5, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Generating Authentication Tokens</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Gera e persiste tokens de autenticação no documento do usuário.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">42</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 4, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">JSON Web Tokens</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Introduz emissão e verificação de JWT na autenticação.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">43</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Logging in Users</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Implementa rota e validação de login com e-mail e senha.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">44</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Securely Storing Passwords: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Aplica hash de senha antes de salvar e compara hash no login.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">45</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Securely Storing Passwords: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Inicia implementação de hashing de senha para usuários.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">46</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Separate Route Files</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Organiza rotas em arquivos separados (<code class="font-mono text-xs">src/routers/user.js</code> e <code class="font-mono text-xs">src/routers/task.js</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">47</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Deleting Endpoints</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Adiciona rotas de exclusão de recursos (<code class="font-mono text-xs">DELETE</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">48</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 3, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Updating Endpoints: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Completa rotas de atualização de recursos (<code class="font-mono text-xs">PATCH</code>) e validações de campos.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">49</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 2, 2019 <span class="text-slate-400">(May 3, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Updating Endpoints: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Inicia endpoints de atualização de usuários e tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">50</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 2, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Integrating Async/Await</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Aplica <code class="font-mono text-xs">async/await</code> no fluxo das rotas e operações de banco.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">51</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 2, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Async/Await: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Continua refatoração de código assíncrono para <code class="font-mono text-xs">async/await</code>.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">52</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Promise Chaining II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Aprofunda encadeamento de Promises em operações assíncronas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">53</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Promise Chaining</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Substitui callbacks aninhados por encadeamento de Promises.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">54</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Reading Endpoints: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Completa endpoints de leitura/consulta de recursos.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">55</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Reading Endpoints: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Inicia rotas de leitura (<code class="font-mono text-xs">GET</code>) de usuários e tarefas.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">56</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Creation Endpoints: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Conclui rotas iniciais de criação (<code class="font-mono text-xs">POST</code>) no Express.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">57</td>
+                  <td class="py-3 px-4 font-mono text-xs">May 1, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Resource Creation Endpoints: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Cria os primeiros endpoints HTTP para cadastro/criação de recursos.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">58</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 29, 2019 <span class="text-slate-400">(Apr 30, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Data Validation and Sanitization: Part II</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Reforça validação e normalização/sanitização de dados nos models.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">59</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 29, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Data Validation and Sanitization: Part I</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Introduz regras de validação e sanitização de campos.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">60</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 29, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Creating Mongoose Model</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Define os primeiros modelos Mongoose (<code class="font-mono text-xs">src/models/</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">61</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 28, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Setting up Mongoose</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Configura conexão com MongoDB usando Mongoose (<code class="font-mono text-xs">src/db/mongoose.js</code>).</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">62</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 28, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Deleting Documents</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Testa e exemplifica exclusão de documentos no banco.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">63</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 28, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Updating Documents</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Testa e exemplifica atualização de documentos no banco.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">64</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 27, 2019 <span class="text-slate-400">(Apr 28, 2019)</span></td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Querying Documents</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Testa e exemplifica consultas/leituras de documentos no banco.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">65</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 27, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">The ObjectID</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Explora identificadores únicos <code class="font-mono text-xs">ObjectId</code> do MongoDB.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">66</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 27, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">Inserting documents</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Testa inserção inicial de documentos no MongoDB.</td>
+                </tr>
+                <tr class="commit-row hover:bg-slate-50 dark:hover:bg-surface-850/50" data-phase="db-crud">
+                  <td class="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">67</td>
+                  <td class="py-3 px-4 font-mono text-xs">Apr 27, 2019</td>
+                  <td class="py-3 px-4 font-medium text-slate-900 dark:text-white">First commit</td>
+                  <td class="py-3 px-4 font-mono text-xs">Matheus</td>
+                  <td class="py-3 px-4">Commit inicial do repositório.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- Referência de Endpoints -->
+      <section id="endpoints" class="space-y-6">
+        <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+          <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Contrato HTTP (Inferido pela Estrutura)</p>
+          <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Referência de Endpoints Esperados</h2>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+          <p class="text-sm text-slate-600 dark:text-slate-300">
+            Como o código interno dos roteadores não foi exibido no índice, as rotas abaixo são <strong class="text-slate-900 dark:text-white">inferidas</strong> a partir dos nomes dos arquivos (<code class="font-mono text-xs">src/routers/user.js</code> e <code class="font-mono text-xs">src/routers/task.js</code>) e dos fixtures/testes (<code class="font-mono text-xs">profile-pic.jpg</code>, <code class="font-mono text-xs">user.test.js</code>, <code class="font-mono text-xs">task.test.js</code>). Confirme caminhos exatos e códigos de status nos arquivos originais.
+          </p>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-surface-850 text-slate-700 dark:text-slate-300 font-mono text-xs uppercase">
+                  <th class="py-3 px-4">Método</th>
+                  <th class="py-3 px-4">Caminho (Inferido)</th>
+                  <th class="py-3 px-4">Origem</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Objetivo Provável</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
+                <tr>
+                  <td class="py-3 px-4 font-mono text-emerald-700 dark:text-emerald-400 font-semibold">POST</td>
+                  <td class="py-3 px-4 font-mono">/users</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/user.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">201 / 400</td>
+                  <td class="py-3 px-4">Cadastro de usuário e disparo de e-mail inicial.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-emerald-700 dark:text-emerald-400 font-semibold">POST</td>
+                  <td class="py-3 px-4 font-mono">/users/login</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/user.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 400</td>
+                  <td class="py-3 px-4">Autenticação por credenciais e emissão de token de acesso.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400 font-semibold">GET</td>
+                  <td class="py-3 px-4 font-mono">/users/me</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/user.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 401</td>
+                  <td class="py-3 px-4">Consulta o perfil do usuário autenticado.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-emerald-700 dark:text-emerald-400 font-semibold">POST</td>
+                  <td class="py-3 px-4 font-mono">/users/me/avatar</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/user.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 400</td>
+                  <td class="py-3 px-4">Upload de imagem de avatar (testado com <code class="font-mono text-xs">profile-pic.jpg</code>).</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-emerald-700 dark:text-emerald-400 font-semibold">POST</td>
+                  <td class="py-3 px-4 font-mono">/tasks</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/task.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">201 / 400</td>
+                  <td class="py-3 px-4">Criação de nova tarefa vinculada ao usuário autenticado.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-accent-700 dark:text-accent-400 font-semibold">GET</td>
+                  <td class="py-3 px-4 font-mono">/tasks</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/task.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 401</td>
+                  <td class="py-3 px-4">Listagem de tarefas (com prováveis filtros, paginação e ordenação).</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-amber-700 dark:text-amber-400 font-semibold">PATCH</td>
+                  <td class="py-3 px-4 font-mono">/tasks/:id</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/task.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 404</td>
+                  <td class="py-3 px-4">Atualização de tarefa pertencente ao usuário.</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-mono text-rose-700 dark:text-rose-400 font-semibold">DELETE</td>
+                  <td class="py-3 px-4 font-mono">/tasks/:id</td>
+                  <td class="py-3 px-4 font-mono text-xs">src/routers/task.js</td>
+                  <td class="py-3 px-4 font-mono text-xs">200 / 404</td>
+                  <td class="py-3 px-4">Remoção de tarefa específica do usuário.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Guia de Instalação e Execução -->
+      <section id="instalacao" class="space-y-6">
+        <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+          <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Ambiente Local</p>
+          <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Guia de Instalação e Execução</h2>
+        </div>
+
+        <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-6">
+          <p class="text-sm text-slate-600 dark:text-slate-300">
+            Como o conteúdo interno de <code class="font-mono text-xs">package.json</code> (768 B) e <code class="font-mono text-xs">README.md</code> (163 B) não estava disponível na leitura do índice, os comandos abaixo são <strong class="text-slate-900 dark:text-white">inferidos</strong> para um projeto Node.js/MongoDB com essa estrutura. Verifique os scripts exatos em <code class="font-mono text-xs">package.json</code>.
+          </p>
+
+          <div class="space-y-4">
+            <div class="p-4 rounded-xl bg-slate-900 dark:bg-surface-950 border border-slate-800">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono uppercase text-accent-400">Passo 1 — Clonar repositório e instalar dependências</span>
+                <button type="button" data-copy="git clone https://github.com/Binotto/task-manager-api.git &amp;&amp; cd task-manager-api &amp;&amp; npm install" class="copy-btn text-xs font-mono text-slate-300 hover:text-white flex items-center gap-1">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar
+                </button>
+              </div>
+              <pre class="font-mono text-xs sm:text-sm text-slate-100 overflow-x-auto">git clone https://github.com/Binotto/task-manager-api.git &amp;&amp; cd task-manager-api &amp;&amp; npm install</pre>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-900 dark:bg-surface-950 border border-slate-800">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono uppercase text-accent-400">Passo 2 — Conferir variáveis de ambiente</span>
+                <button type="button" data-copy="# Confirme em src/db/mongoose.js, src/middleware/auth.js e src/emails/account.js&#10;# Variáveis típicas neste modelo (a confirmar): PORT, MONGODB_URL, JWT_SECRET, SENDGRID_API_KEY" class="copy-btn text-xs font-mono text-slate-300 hover:text-white flex items-center gap-1">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar
+                </button>
+              </div>
+              <pre class="font-mono text-xs sm:text-sm text-slate-100 overflow-x-auto"># Confirme em src/db/mongoose.js, src/middleware/auth.js e src/emails/account.js
+# Variáveis típicas neste modelo (a confirmar): PORT, MONGODB_URL, JWT_SECRET, SENDGRID_API_KEY</pre>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-900 dark:bg-surface-950 border border-slate-800">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono uppercase text-accent-400">Passo 3 — Executar testes e iniciar aplicação</span>
+                <button type="button" data-copy="npm test" class="copy-btn text-xs font-mono text-slate-300 hover:text-white flex items-center gap-1">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar
+                </button>
+              </div>
+              <pre class="font-mono text-xs sm:text-sm text-slate-100 overflow-x-auto"># Com o MongoDB disponível:
+npm test
+# Verifique os scripts disponíveis em package.json para iniciar o servidor (ex.: npm start / npm run dev)</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Raio-X Técnico (Saúde do Código) -->
+      <section id="raio-x" class="space-y-6">
+        <div class="border-b border-slate-200 dark:border-slate-800 pb-3">
+          <p class="text-xs font-mono uppercase tracking-wider text-accent-600 dark:text-accent-400">Avaliação Arquitetural</p>
+          <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Raio-X Técnico (Saúde do Código)</h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Pontos Fortes -->
+          <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              <h3 class="font-bold text-lg text-slate-900 dark:text-white">Pontos Fortes Observados</h3>
+            </div>
+            <ul class="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+              <li>
+                <strong class="text-slate-900 dark:text-white">Separação por Responsabilidade:</strong> A divisão de <code class="font-mono text-xs">src/</code> em <code class="font-mono text-xs">db/</code>, <code class="font-mono text-xs">emails/</code>, <code class="font-mono text-xs">middleware/</code>, <code class="font-mono text-xs">models/</code> e <code class="font-mono text-xs">routers/</code> mantém o projeto legível e organizado.
+              </li>
+              <li>
+                <strong class="text-slate-900 dark:text-white">Separação entre App e Entrypoint:</strong> A existência de <code class="font-mono text-xs">src/app.js</code> e <code class="font-mono text-xs">src/index.js</code> é uma boa prática para facilitar importação em testes sem iniciar listeners duplicados.
+              </li>
+              <li>
+                <strong class="text-slate-900 dark:text-white">Mocks e Fixtures Estruturados:</strong> <code class="font-mono text-xs">tests/__mocks__/@sendgrid/mail.js</code>, <code class="font-mono text-xs">tests/fixtures/db.js</code> e <code class="font-mono text-xs">tests/fixtures/profile-pic.jpg</code> mostram preocupação com isolamento de testes e dados de apoio.
+              </li>
+            </ul>
+          </div>
+
+          <!-- Débito Técnico e Melhorias -->
+          <div class="rounded-2xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <div class="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <i data-lucide="wrench" class="w-5 h-5"></i>
+              <h3 class="font-bold text-lg text-slate-900 dark:text-white">Pontos de Atenção e Evolução</h3>
+            </div>
+            <ul class="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+              <li>
+                <strong class="text-slate-900 dark:text-white">Auditoria de Segurança e Validação:</strong> Em projetos antigos, vale revisar validação de entrada, limites e MIME type no upload de avatar, CORS, rate limiting e headers de segurança HTTP.
+              </li>
+              <li>
+                <strong class="text-slate-900 dark:text-white">Compatibilidade de Dependências:</strong> Validar versões de runtime, Mongoose e pacotes travados em <code class="font-mono text-xs">package-lock.json</code> (251.730 B) é essencial antes de rodar em ambientes atuais.
+              </li>
+              <li>
+                <strong class="text-slate-900 dark:text-white">Camadas, Documentação de Contrato e CI:</strong> Separar regras em serviços quando crescer, manter especificação de API (OpenAPI/Swagger) e automatizar testes em CI elevam a confiabilidade do repositório.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    const htmlEl = document.documentElement;
+
+    function getMermaidTheme() {
+      return htmlEl.classList.contains('dark') ? 'dark' : 'default';
+    }
+
+    mermaid.initialize({ startOnLoad: true, theme: getMermaidTheme() });
+
+    // Menu mobile
+    const sidebar = document.getElementById('sidebar');
+    const menuToggle = document.getElementById('menu-toggle');
+    const navLinks = document.querySelectorAll('.nav-link');
+
+    menuToggle?.addEventListener('click', () => {
+      sidebar.classList.toggle('-translate-x-full');
+    });
+
+    navLinks.forEach((link) => {
+      link.addEventListener('click', () => {
+        if (window.innerWidth < 1024) {
+          sidebar.classList.add('-translate-x-full');
+        }
+      });
+    });
+
+    // Destaque da seção ativa na rolagem
+    const sections = document.querySelectorAll('main section[id]');
+    function updateActiveNav() {
+      const scrollPos = window.scrollY + 140;
+      let currentId = sections[0]?.id || '';
+      sections.forEach((sec) => {
+        if (sec.offsetTop <= scrollPos) {
+          currentId = sec.id;
+        }
+      });
+      navLinks.forEach((a) => {
+        const active = a.getAttribute('href') === '#' + currentId;
+        a.classList.toggle('bg-slate-100', active);
+        a.classList.toggle('dark:bg-surface-800', active);
+        a.classList.toggle('text-slate-900', active);
+        a.classList.toggle('dark:text-white', active);
+        a.classList.toggle('font-semibold', active);
+      });
+    }
+    window.addEventListener('scroll', updateActiveNav, { passive: true });
+    updateActiveNav();
+
+    // Alternância claro / escuro
+    async function toggleTheme() {
+      htmlEl.classList.toggle('dark');
+      mermaid.initialize({ startOnLoad: false, theme: getMermaidTheme() });
+      const mermaidNodes = document.querySelectorAll('.mermaid');
+      for (const node of mermaidNodes) {
+        const raw = node.getAttribute('data-raw') || node.textContent.trim();
+        node.setAttribute('data-raw', raw);
+        node.removeAttribute('data-processed');
+        try {
+          const id = 'mmd-' + Math.random().toString(36).slice(2, 9);
+          const { svg } = await mermaid.render(id, raw);
+          node.innerHTML = svg;
+        } catch (_) {
+          node.textContent = raw;
+        }
+      }
+    }
+
+    document.getElementById('theme-toggle-desktop')?.addEventListener('click', toggleTheme);
+    document.getElementById('theme-toggle-mobile')?.addEventListener('click', toggleTheme);
+
+    // Filtro por grupo e busca textual nas 29 entradas do ZIP
+    const entryFilterBtns = document.querySelectorAll('.entry-filter-btn');
+    const entryRows = document.querySelectorAll('.entry-row');
+    const entrySearch = document.getElementById('entry-search');
+    let activeEntryGroup = 'all';
+
+    function filterEntries() {
+      const q = (entrySearch?.value || '').trim().toLowerCase();
+      entryRows.forEach((row) => {
+        const group = row.getAttribute('data-group');
+        const matchesGroup = activeEntryGroup === 'all' || group === activeEntryGroup;
+        const matchesText = q === '' || row.textContent.toLowerCase().includes(q);
+        row.classList.toggle('hidden', !(matchesGroup && matchesText));
+      });
+    }
+
+    entryFilterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeEntryGroup = btn.getAttribute('data-entry-filter') || 'all';
+        entryFilterBtns.forEach((b) => {
+          b.className = 'entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-white dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white';
+        });
+        btn.className = 'entry-filter-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-accent-500/20 text-accent-700 dark:text-accent-300 border border-accent-500/40';
+        filterEntries();
+      });
+    });
+
+    entrySearch?.addEventListener('input', filterEntries);
+
+    // Filtro de funcionalidades
+    const searchInput = document.getElementById('feature-search');
+    const featureCards = document.querySelectorAll('.feature-card');
+
+    searchInput?.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      featureCards.forEach((card) => {
+        const text = (card.textContent + ' ' + (card.dataset.keywords || '')).toLowerCase();
+        card.classList.toggle('hidden', q !== '' && !text.includes(q));
+      });
+    });
+
+    // Copiar comandos
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const original = btn.innerHTML;
+          btn.innerHTML = '<span>Copiado!</span>';
+          setTimeout(() => { btn.innerHTML = original; lucide.createIcons(); }, 1500);
+        } catch (_) {
+          // Ignora erro caso clipboard não esteja disponível em contexto local restrito
+        }
+      });
+    });
+  </script>
+</body>
+</html>
